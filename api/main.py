@@ -4,12 +4,7 @@ FastAPI Backend for Phoenix Consciousness Tracking System
 Exposes the ConsciousnessMeasurementEngine via REST API
 """
 
-import sys
-from pathlib import Path
-
-# Add parent directory to path to import consciousness engine
-sys.path.append(str(Path(__file__).parent.parent))
-
+import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -27,9 +22,16 @@ app = FastAPI(
 )
 
 # Configure CORS for React frontend
+# Get allowed origins from environment variable, with localhost as fallback
+allowed_origins_str = os.getenv(
+    "ALLOWED_ORIGINS", 
+    "http://localhost:3000,http://127.0.0.1:3000"
+)
+allowed_origins = [origin.strip() for origin in allowed_origins_str.split(",")]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
