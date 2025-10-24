@@ -2,11 +2,24 @@ import { SystemStatus, ActionResponse, StateEncodeRequest, StateEncodeResponse, 
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+// Warn if using localhost in production
+if (typeof window !== 'undefined' && 
+    API_BASE_URL.includes('localhost') && 
+    window.location.hostname !== 'localhost') {
+  console.warn(
+    '⚠️ API is configured to use localhost but app is running in production. ' +
+    'Please set NEXT_PUBLIC_API_URL environment variable to your backend URL.'
+  );
+}
+
 class APIClient {
   private baseURL: string;
 
   constructor(baseURL: string = API_BASE_URL) {
     this.baseURL = baseURL;
+    if (typeof window !== 'undefined') {
+      console.log(`🔗 API Client initialized with base URL: ${this.baseURL}`);
+    }
   }
 
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {

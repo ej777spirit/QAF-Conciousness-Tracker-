@@ -192,13 +192,38 @@ The Phoenix Dashboard provides comprehensive monitoring and control:
 - Reset subsystem fields
 - Engine statistics display
 
+## 🌐 Production Deployment
+
+Ready to deploy to production? We've got you covered!
+
+📘 **[View Complete Deployment Guide →](DEPLOYMENT.md)**
+
+### Quick Overview
+
+**Frontend (Vercel):**
+- Auto-deploys from GitHub
+- Set `NEXT_PUBLIC_API_URL` environment variable
+- Zero-config Next.js deployment
+
+**Backend (Railway/Render/Fly.io):**
+- Choose your preferred platform
+- All configuration files included
+- Set `ALLOWED_ORIGINS` environment variable
+- Free tier available on all platforms
+
+**See [DEPLOYMENT.md](DEPLOYMENT.md) for detailed step-by-step instructions!**
+
 ## 🔧 Configuration
 
 ### Environment Variables
 
 **Web (web/.env.local):**
 ```env
+# For local development
 NEXT_PUBLIC_API_URL=http://localhost:8000
+
+# For production (set in Vercel dashboard)
+NEXT_PUBLIC_API_URL=https://your-backend.railway.app
 ```
 
 **API (api/.env):**
@@ -206,7 +231,12 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 HOST=0.0.0.0
 PORT=8000
 DEBUG=true
+
+# For production, add your frontend URL
+ALLOWED_ORIGINS=https://your-app.vercel.app
 ```
+
+Copy `.env.example` files to `.env` and update with your values.
 
 ## 🛠️ Development
 
