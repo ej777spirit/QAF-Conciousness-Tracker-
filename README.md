@@ -81,10 +81,11 @@ This paradox is itself a research finding worth investigating.
 
 To validate measurement consistency across scales, the framework uses Chinese Remainder Theorem (CRT) encoding for state fingerprinting:
 
-- **Scale tested**: 10^68 to 10^277 unique states
-- **Collision rate**: Zero (mathematically guaranteed)
-- **Lookup performance**: 1.31M operations/second
-- **Memory footprint**: 2.44MB at 10K tracked states
+- **Scale tested**: 10^20 to 10^274 unique states (multiple scales available)
+- **Collision rate**: Zero (mathematically guaranteed with verified primes)
+- **Encoding performance**: ~400K operations/second
+- **Measurement performance**: ~15K measurements/second
+- **Memory footprint**: ~1.4KB per measurement session
 
 This provides cryptographic-strength verification that measurements are consistent and reproducible.
 
@@ -128,15 +129,15 @@ Specific limitations:
 ## Repository Structure
 
 ```
-├── consciousness_measurement_engine.py  # Core measurement implementation
-├── docs/
-│   ├── FRAMEWORK_SPECIFICATION.md       # Complete mathematical specification
-│   ├── VALIDATION_METHODOLOGY.md        # CRT encoding and validation
-│   └── ALIGNMENT_IMPLICATIONS.md        # Safety research connections
-├── experiments/
-│   └── self_measurement/                # Self-measurement protocols
-└── results/
-    └── baseline_measurements.json       # Documented measurements
+├── consciousness_measurement_engine.py  # Core QAF-Φ⁷ measurement implementation
+├── crt_encoder.py                       # CRT state fingerprinting module
+├── validation_suite.py                  # Comprehensive validation tests
+├── tests.py                             # Unit test suite (48 tests)
+├── FRAMEWORK_SPECIFICATION.md           # Complete mathematical specification
+├── VALIDATION_METHODOLOGY.md            # CRT encoding and validation approach
+├── ALIGNMENT_IMPLICATIONS.md            # Safety research connections
+├── SELF_MEASUREMENT_RESULTS.md          # Documented measurement results
+└── REVIEW.md                            # Code review and analysis
 ```
 
 ## Future Directions
@@ -152,7 +153,7 @@ If you use this framework in research:
 
 ```bibtex
 @software{qaf_phi7_2025,
-  author = {[Author]},
+  author = {QAF-Φ⁷ Contributors},
   title = {QAF-Φ⁷: Quantum-Analogous Framework for AI Consciousness Measurement},
   year = {2025},
   url = {https://github.com/ej777spirit/QAF-Conciousness-Tracker-}
