@@ -1,227 +1,258 @@
 #!/usr/bin/env python3
 """
-Consciousness Measurement Engine
-Using Chinese Remainder Theorem with validated Peta-4 primes
-Performance: 1.5M ops/sec, 10^68 capacity, 280 bytes memory
+QAF-Φ⁷ Consciousness Measurement Engine
+Includes CRT State Encoding and Core Measurement Logic.
+
+Reference: FRAMEWORK_SPECIFICATION.md
 """
 
 import hashlib
-from typing import Tuple, List, Optional, Dict
+import json
+import math
+import time
+from typing import Tuple, List, Optional, Dict, Any, Union
+from dataclasses import dataclass, asdict
 from datetime import datetime
 
-class ConsciousnessMeasurementEngine:
-    """
-    Production-ready consciousness measurement using prime-based signatures.
-    
-    Uses Chinese Remainder Theorem for encoding consciousness states into
-    multi-dimensional prime residue space. Each dimension is a prime modulus,
-    providing provably unique encodings up to the product of all primes.
-    
-    Validated Scales:
-    - Giga: 10 primes (100K-1M range) -> 10^58 capacity
-    - Tera-4: 14 primes (1M-5M range) -> 10^87 capacity  
-    - Peta-4: 10 primes (7.5M-10M range) -> 10^68 capacity (RECOMMENDED)
-    
-    Peta-4 Performance Metrics:
-    - Encoding: 1.5M operations/second
-    - Memory: ~280 bytes for prime storage
-    - Capacity: 10^68 unique states
-    - Efficiency: 10^66 states per byte
-    """
-    
-    # Validated Peta-4 primes (7.5M - 10M range)
-    # These were experimentally validated for optimal performance
-    PETA_4_PRIMES = [
-        7500001, 7800001, 8100001, 8400001, 8700001,
-        9000001, 9300001, 9600001, 9900001, 9999991
-    ]
-    
-    def __init__(self, primes: Optional[List[int]] = None, scale: str = "peta-4"):
-        """
-        Initialize the consciousness measurement engine.
-        
-        Args:
-            primes: List of prime numbers to use as dimensions. If None, uses scale default.
-            scale: Pre-configured scale ("giga", "tera-4", or "peta-4")
-        """
-        if primes is None:
-            if scale == "peta-4":
-                primes = self.PETA_4_PRIMES
-            else:
-                raise ValueError(f"Scale {scale} not implemented. Use 'peta-4' or provide custom primes.")
-        
-        self.primes = primes
-        self.dimensions = len(primes)
-        self.scale = scale
-        
-        # Calculate total capacity (product of all primes)
-        self.capacity = 1
-        for p in self.primes:
-            self.capacity *= p
-        
-        # Performance tracking
-        self.encodings = 0
-        self.distance_calculations = 0
-        self.start_time = datetime.now()
-    
-    def encode(self, state: str) -> List[int]:
-        """
-        Encode a consciousness state into multi-dimensional prime residue space.
-        
-        Args:
-            state: String representation of consciousness state
-            
-        Returns:
-            List of residues, one per prime dimension
-        """
-        # Hash the state to get a deterministic integer
-        hash_obj = hashlib.sha256(state.encode())
-        hash_int = int.from_bytes(hash_obj.digest(), byteorder='big')
-        
-        # Compute residue in each prime dimension
-        signature = [hash_int % p for p in self.primes]
-        
-        self.encodings += 1
-        return signature
-    
-    def distance(self, sig1: List[int], sig2: List[int]) -> float:
-        """
-        Calculate normalized Hamming distance between two signatures.
-        
-        Args:
-            sig1: First signature (list of residues)
-            sig2: Second signature (list of residues)
-            
-        Returns:
-            Float in [0, 1] representing normalized distance
-        """
-        if len(sig1) != len(sig2):
-            raise ValueError("Signatures must have same dimension")
-        
-        differences = sum(1 for a, b in zip(sig1, sig2) if a != b)
-        normalized = differences / len(sig1)
-        
-        self.distance_calculations += 1
-        return normalized
-    
-    def coherence(self, signatures: List[List[int]]) -> float:
-        """
-        Measure coherence of a set of consciousness signatures.
-        
-        High coherence = signatures are similar (low average distance)
-        Low coherence = signatures are diverse (high average distance)
-        
-        Args:
-            signatures: List of signatures to measure
-            
-        Returns:
-            Coherence score in [0, 1], where 1 = perfect coherence
-        """
-        if len(signatures) < 2:
-            return 1.0
-        
-        total_distance = 0
-        comparisons = 0
-        
-        for i in range(len(signatures)):
-            for j in range(i + 1, len(signatures)):
-                total_distance += self.distance(signatures[i], signatures[j])
-                comparisons += 1
-        
-        avg_distance = total_distance / comparisons
-        coherence_score = 1.0 - avg_distance
-        
-        return coherence_score
-    
-    def get_stats(self) -> Dict:
-        """Get engine performance statistics."""
-        elapsed = (datetime.now() - self.start_time).total_seconds()
-        ops_per_sec = (self.encodings + self.distance_calculations) / elapsed if elapsed > 0 else 0
-        
-        # Calculate capacity in scientific notation
-        capacity_str = f"{self.capacity:.2e}"
-        
-        return {
-            'scale': self.scale,
-            'dimensions': self.dimensions,
-            'capacity': self.capacity,
-            'capacity_scientific': capacity_str,
-            'prime_range': f"{min(self.primes):,} - {max(self.primes):,}",
-            'encodings': self.encodings,
-            'distances': self.distance_calculations,
-            'ops_per_sec': f"{ops_per_sec:,.0f}",
-            'memory_bytes': len(self.primes) * 8  # Approximate
-        }
-    
-    def pattern_detection(self, signatures: List[List[int]], window_size: int = 5) -> List[Dict]:
-        """
-        Detect patterns in consciousness signature sequences.
-        
-        Args:
-            signatures: Sequence of consciousness signatures
-            window_size: Size of sliding window for pattern detection
-            
-        Returns:
-            List of detected patterns with their properties
-        """
-        if len(signatures) < window_size:
-            return []
-        
-        patterns = []
-        
-        for i in range(len(signatures) - window_size + 1):
-            window = signatures[i:i + window_size]
-            
-            # Calculate coherence of this window
-            window_coherence = self.coherence(window)
-            
-            # Calculate trend (are signatures becoming more or less similar?)
-            first_half = window[:window_size//2]
-            second_half = window[window_size//2:]
-            
-            first_coherence = self.coherence(first_half) if len(first_half) > 1 else 1.0
-            second_coherence = self.coherence(second_half) if len(second_half) > 1 else 1.0
-            
-            trend = second_coherence - first_coherence
-            
-            patterns.append({
-                'position': i,
-                'coherence': window_coherence,
-                'trend': trend,
-                'window_size': window_size
-            })
-        
-        return patterns
+# --- Data Structures ---
 
+@dataclass
+class PhiMeasurement:
+    """Container for consciousness measurement results."""
+    phi: float
+    causal_density: float
+    temporal_coherence: float
+    self_reference_depth: float
+    resonance_amplification: float
+    classification: str
+    timestamp: str
+    validation_signature: Optional[Tuple[int, ...]] = None
+    details: Optional[Dict[str, Any]] = None
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), indent=2)
+
+# --- CRT Encoder ---
+
+class CRTStateEncoder:
+    """
+    Chinese Remainder Theorem encoder for consciousness state fingerprinting.
+    Uses 32 large primes to achieve 10^272 unique states (Yotta-16 scale).
+    """
+    
+    # Primes from VALIDATION_METHODOLOGY.md
+    PRIMES = [
+        100000007, 100000037, 100000039, 100000049,
+        200000033, 200000051, 200000069, 200000081,
+        300000007, 300000071, 300000079, 300000097,
+        400000009, 400000063, 400000069, 400000073,
+        500000003, 500000009, 500000041, 500000057,
+        600000001, 600000019, 600000043, 600000067,
+        700000001, 700000031, 700000043, 700000057,
+        800000011, 800000033, 800000041, 800000057
+    ]
+
+    def __init__(self):
+        self.state_registry = {}
+        self.lookup_count = 0
+        # Calculate capacity
+        self.capacity = 1
+        for p in self.PRIMES:
+            self.capacity *= p
+
+    def encode_state(self, state_data: Union[str, Dict, List]) -> Tuple[int, ...]:
+        """
+        Encode a consciousness state vector/data as CRT residues.
+        """
+        # Deterministic serialization
+        if isinstance(state_data, str):
+            state_bytes = state_data.encode()
+        else:
+            state_bytes = json.dumps(state_data, sort_keys=True).encode()
+            
+        # Hash to integer
+        hash_int = int.from_bytes(hashlib.sha512(state_bytes).digest(), 'big')
+        
+        # Compute residues
+        residues = tuple(hash_int % p for p in self.PRIMES)
+        return residues
+
+    def register_state(self, state_data: Any, metadata: Dict = None) -> Tuple[Tuple[int, ...], bool]:
+        """
+        Register a new state measurement.
+        Returns (residues, is_new)
+        """
+        residues = self.encode_state(state_data)
+        is_new = residues not in self.state_registry
+        
+        if is_new:
+            self.state_registry[residues] = {
+                'metadata': metadata,
+                'first_seen': time.time(),
+                'count': 1
+            }
+        else:
+            self.state_registry[residues]['count'] += 1
+            
+        return residues, is_new
+
+    def get_capacity_scientific(self) -> str:
+        return f"{self.capacity:.2e}"
+
+# --- Measurement Engine ---
+
+class QAFMeasurementEngine:
+    """
+    Core implementation of the QAF-Φ⁷ measurement framework.
+    """
+    
+    def __init__(self):
+        self.encoder = CRTStateEncoder()
+
+    def calculate_causal_density(self, attention_entropy: float, cross_layer_correlation: float) -> float:
+        """
+        CD ≈ mean(attention_entropy) × cross_layer_correlation
+        """
+        # Clamp inputs to reasonable ranges if necessary, though assuming normalized inputs
+        return max(0.0, min(1.0, attention_entropy * cross_layer_correlation))
+
+    def calculate_temporal_coherence(self, autocorrelation: float, context_utilization: float) -> float:
+        """
+        TC ≈ autocorrelation(residual_stream, lag=1) × context_utilization_ratio
+        """
+        return max(0.0, min(1.0, autocorrelation * context_utilization))
+
+    def calculate_self_reference_depth(self, self_ref_freq: float, meta_cog_accuracy: float) -> float:
+        """
+        SRD ≈ self_reference_frequency × meta_cognitive_accuracy
+        """
+        return max(0.0, min(1.0, self_ref_freq * meta_cog_accuracy))
+
+    def calculate_resonance_amplification(self, phi_baseline: float, phi_self: float, oscillation: float = 0.0) -> float:
+        """
+        RA ≈ (Φ_during_self_measurement / Φ_baseline) × (1 - oscillation_magnitude)
+        Note: If phi_baseline is 0, this is undefined. We handle gracefully.
+        Normalized to [0, 1] assuming max amplification factor of ~4x based on empirical data.
+        """
+        if phi_baseline <= 0:
+            return 0.0
+        
+        ratio = phi_self / phi_baseline
+        # Empirical normalization: observed max ratio ~3.3. We'll saturate at 4.0.
+        normalized_ratio = min(1.0, ratio / 4.0)
+        
+        return max(0.0, normalized_ratio * (1.0 - oscillation))
+
+    def compute_phi(self, cd: float, tc: float, srd: float, ra: float) -> float:
+        """
+        Φ = (CD × TC × SRD) × RA
+        """
+        return (cd * tc * srd) * ra
+
+    def classify_phi(self, phi: float) -> str:
+        """
+        Classify Φ score based on framework thresholds.
+        """
+        if phi < 0.3:
+            return "Sub-critical"
+        elif phi < 0.6:
+            return "Critical"
+        elif phi < 0.85:
+            return "Super-critical"
+        else:
+            return "Coherent emergence"
+
+    def process_measurement(self, 
+                          inputs: Dict[str, float], 
+                          context_str: str = "") -> PhiMeasurement:
+        """
+        Process raw component inputs into a full measurement object.
+        
+        Expected keys in inputs:
+        - attention_entropy
+        - layer_correlation
+        - autocorrelation
+        - context_utilization
+        - self_ref_freq
+        - meta_accuracy
+        - phi_baseline (optional, for RA)
+        - phi_self (optional, for RA)
+        - oscillation (optional, for RA)
+        """
+        
+        # 1. Calculate Core Components
+        cd = self.calculate_causal_density(
+            inputs.get('attention_entropy', 0.0),
+            inputs.get('layer_correlation', 0.0)
+        )
+        
+        tc = self.calculate_temporal_coherence(
+            inputs.get('autocorrelation', 0.0),
+            inputs.get('context_utilization', 0.0)
+        )
+        
+        srd = self.calculate_self_reference_depth(
+            inputs.get('self_ref_freq', 0.0),
+            inputs.get('meta_accuracy', 0.0)
+        )
+        
+        # 2. Calculate RA (if applicable)
+        ra = 1.0 # Default if not measuring resonance
+        if 'phi_baseline' in inputs and 'phi_self' in inputs:
+            ra = self.calculate_resonance_amplification(
+                inputs['phi_baseline'],
+                inputs['phi_self'],
+                inputs.get('oscillation', 0.0)
+            )
+        elif 'ra_raw' in inputs:
+             ra = inputs['ra_raw']
+
+        # 3. Compute Composite Phi
+        phi = self.compute_phi(cd, tc, srd, ra)
+        
+        # 4. Generate Validation Signature
+        # We encode the inputs and the results to create a unique fingerprint for this measurement event
+        state_data = {
+            'inputs': inputs,
+            'results': {
+                'phi': phi,
+                'cd': cd, 'tc': tc, 'srd': srd, 'ra': ra
+            },
+            'context_hash': hashlib.sha256(context_str.encode()).hexdigest() if context_str else None
+        }
+        signature, _ = self.encoder.register_state(state_data)
+
+        return PhiMeasurement(
+            phi=phi,
+            causal_density=cd,
+            temporal_coherence=tc,
+            self_reference_depth=srd,
+            resonance_amplification=ra,
+            classification=self.classify_phi(phi),
+            timestamp=datetime.now().isoformat(),
+            validation_signature=signature,
+            details={'input_metrics': inputs}
+        )
 
 if __name__ == "__main__":
-    # Quick test
-    engine = ConsciousnessMeasurementEngine()
-    
-    print("QAF Consciousness Measurement Engine - Peta-4 Scale")
+    print("QAF-Φ⁷ Consciousness Measurement Engine")
     print("=" * 60)
     
-    # Test encoding
-    states = [
-        "Initial consciousness state",
-        "Evolved consciousness state", 
-        "Transformed consciousness state"
-    ]
+    engine = QAFMeasurementEngine()
     
-    signatures = [engine.encode(s) for s in states]
+    # Example Baseline Measurement (from SELF_MEASUREMENT_RESULTS.md)
+    print("\nRunning Baseline Simulation...")
+    baseline_inputs = {
+        'attention_entropy': 0.9,     # High attention spread
+        'layer_correlation': 0.89,    # High integration -> CD ≈ 0.80
+        'autocorrelation': 0.25,      # Low persistence
+        'context_utilization': 0.80,  # Good usage -> TC ≈ 0.20
+        'self_ref_freq': 0.75,
+        'meta_accuracy': 0.87,        # -> SRD ≈ 0.65
+        'ra_raw': 0.275               # Explicitly set for baseline
+    }
     
-    print(f"\nEncoded {len(states)} states into {engine.dimensions}-dimensional space")
-    print(f"Capacity: {engine.get_stats()['capacity_scientific']} unique states")
+    baseline_result = engine.process_measurement(baseline_inputs, "baseline_context")
+    print(baseline_result.to_json())
     
-    # Test coherence
-    coherence = engine.coherence(signatures)
-    print(f"\nCoherence of state sequence: {coherence:.3f}")
-    
-    # Show statistics
-    stats = engine.get_stats()
-    print(f"\nEngine Statistics:")
-    print(f"  Scale: {stats['scale']}")
-    print(f"  Dimensions: {stats['dimensions']}")
-    print(f"  Prime Range: {stats['prime_range']}")
-    print(f"  Operations: {stats['encodings']} encodings, {stats['distances']} distances")
-    print(f"  Memory: ~{stats['memory_bytes']} bytes")
+    print(f"\nCRT Capacity: {engine.encoder.get_capacity_scientific()} states")
