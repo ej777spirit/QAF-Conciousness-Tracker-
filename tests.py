@@ -27,13 +27,13 @@ class TestPrimeValidation(unittest.TestCase):
     """Tests for prime number validation."""
     
     def test_default_primes_are_prime(self):
-        """All default PETA_4_PRIMES should be prime."""
+        """All default engine moduli should be prime (for CRT coprimality)."""
         engine = ConsciousnessMeasurementEngine()
         
         for p in engine.primes:
             self.assertTrue(
                 engine._is_prime(p),
-                f"{p} is not prime but is in PETA_4_PRIMES"
+                f"{p} is not prime but is in engine.primes"
             )
     
     def test_is_prime_function(self):

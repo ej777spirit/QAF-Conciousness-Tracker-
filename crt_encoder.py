@@ -3,10 +3,20 @@
 CRT State Encoder
 =================
 
-Chinese Remainder Theorem based state fingerprinting for consciousness measurement.
+Chinese Remainder Theorem (CRT) based state fingerprinting for consciousness
+measurement.
 
-Provides mathematically guaranteed unique state identification across astronomical
-state spaces (up to 10^272 unique states with 32 primes).
+This module encodes a state into a tuple of residues modulo pairwise-coprime
+moduli. Given a *specific integer* x, CRT guarantees those residues correspond
+to a unique value modulo M = ∏ mᵢ.
+
+In this codebase, states are first mapped to an integer via cryptographic
+hashing (SHA-512) and then reduced modulo each prime. That means:
+- The moduli being prime/pairwise-coprime is a *mathematical requirement* for
+  CRT reconstruction properties.
+- End-to-end “zero collisions” for *arbitrary states* is not mathematically
+  guaranteed; it is instead **cryptographically negligible** assuming SHA-512
+  behaves like a random oracle and M is astronomically large.
 
 Mathematical Basis:
 ------------------
@@ -51,8 +61,10 @@ class CRTStateEncoder:
     """
     Chinese Remainder Theorem encoder for consciousness state fingerprinting.
     
-    Uses configurable prime sets to achieve various capacity levels with
-    mathematically guaranteed zero collisions.
+    Uses configurable prime sets (pairwise coprime) to achieve various capacity
+    levels. Note: end-to-end collision-free identification of arbitrary states
+    is not mathematically guaranteed due to the hash-to-integer mapping; in
+    practice, collisions are expected to be cryptographically negligible.
     
     Example:
         >>> encoder = CRTStateEncoder()
@@ -83,17 +95,17 @@ class CRTStateEncoder:
         'yotta': [
             100000007, 100000037, 100000039, 100000049,
             200000033, 200000051, 200000069, 200000081,
-            300000007, 300000071
+            300000007, 300000089
         ],
         'yotta-16': [
             100000007, 100000037, 100000039, 100000049,
             200000033, 200000051, 200000069, 200000081,
-            300000007, 300000071, 300000079, 300000097,
-            400000009, 400000063, 400000069, 400000073,
+            300000007, 300000089, 300000119, 300000137,
+            400000009, 400000067, 400000079, 400000091,
             500000003, 500000009, 500000041, 500000057,
-            600000001, 600000019, 600000043, 600000067,
-            700000001, 700000031, 700000043, 700000057,
-            800000011, 800000033, 800000041, 800000057
+            600000001, 600000019, 600000077, 600000083,
+            700000001, 700000031, 700000069, 700000159,
+            800000011, 800000041, 800000063, 800000083
         ]
     }
     
@@ -152,7 +164,7 @@ class CRTStateEncoder:
         if non_primes:
             raise ValueError(
                 f"Non-prime moduli detected: {non_primes}. "
-                f"CRT requires all moduli to be prime for uniqueness guarantee."
+                f"CRT requires pairwise-coprime moduli; using primes ensures this."
             )
     
     @property

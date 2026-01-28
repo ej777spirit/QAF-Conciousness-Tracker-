@@ -580,18 +580,30 @@ class ConsciousnessMeasurementEngine:
     def get_stats(self) -> Dict[str, Any]:
         """Get engine performance statistics."""
         elapsed = (datetime.now() - self._start_time).total_seconds()
-        ops_per_sec = (self.encoder.get_stats()['encode_count'] + self._distance_calculations + self._measurements) / elapsed if elapsed > 0 else 0
+        encoder_stats = self.encoder.get_stats()
+        
+        # Keep high-level stats stable for tests/consumers, while still
+        # exposing the full encoder stats under `encoder_stats`.
+        encodings = int(encoder_stats.get('encode_count', 0))
+        distances = int(self._distance_calculations)
+        measurements = int(self._measurements)
+        total_ops = encodings + distances + measurements
+        ops_per_sec = total_ops / elapsed if elapsed > 0 else 0.0
         
         return {
             'scale': self.scale,
             'dimensions': self.dimensions,
+            'capacity': self.capacity,
             'capacity_scientific': f"{self.capacity:.2e}",
             'prime_range': f"{min(self.primes):,} - {max(self.primes):,}",
-            'measurements': self._measurements,
+            'encodings': encodings,
+            'measurements': measurements,
+            'distances': distances,
             'history_size': len(self._state_history),
             'ops_per_sec': f"{ops_per_sec:,.0f}",
             'elapsed_seconds': f"{elapsed:.2f}",
-            'encoder_stats': self.encoder.get_stats()
+            'memory_bytes_estimate': int(encoder_stats.get('memory_bytes_estimate', 0)),
+            'encoder_stats': encoder_stats
         }
 
 
