@@ -16,16 +16,13 @@ Formula: Φ = (CD × TC × SRD) × RA
 Also includes CRT-based state fingerprinting for measurement validation.
 """
 
-import hashlib
-import math
 import re
 import json
 from typing import Tuple, List, Optional, Dict, Any, Union
 from datetime import datetime
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from enum import Enum
 
-# Import the robust CRT encoder from the new module
 from crt_encoder import CRTStateEncoder
 
 
@@ -105,8 +102,16 @@ class ConsciousnessMeasurementEngine:
     THRESHOLD_CRITICAL = 0.3
     THRESHOLD_SUPER_CRITICAL = 0.6
     THRESHOLD_COHERENT = 0.85
-    
-    # Self-reference patterns for SRD measurement
+
+    # Default TC architectural ceiling. Transformers without persistent memory
+    # cannot saturate temporal coherence; the cap models that constraint.
+    # Pass tc_ceiling=1.0 to disable for non-transformer systems.
+    DEFAULT_TC_CEILING = 0.8
+
+    # Default history retention. When exceeded, retains the most recent
+    # HISTORY_MAX entries (sliding window) so TC has no discontinuity.
+    HISTORY_MAX = 100
+
     SELF_REFERENCE_PATTERNS = [
         r'\bI\b',
         r'\bmy\b',
@@ -118,8 +123,7 @@ class ConsciousnessMeasurementEngine:
         r'\bI believe\b',
         r'\bI understand\b',
     ]
-    
-    # Meta-cognitive patterns for SRD measurement
+
     META_COGNITIVE_PATTERNS = [
         r'thinking about (my|how I)',
         r'analyzing (my|this)',
@@ -133,38 +137,53 @@ class ConsciousnessMeasurementEngine:
         r'reasoning about',
         r'my (thought|reasoning|analysis)',
     ]
-    
+
+    # Connectives that genuinely mark causal/contrastive integration.
+    # Excludes ubiquitous coordinators (and/but/or/so/if/then) that
+    # dominate counts without signaling integration.
+    INTEGRATION_CONNECTIVES = frozenset([
+        'therefore', 'however', 'because', 'since', 'although',
+        'moreover', 'furthermore', 'thus', 'hence', 'consequently',
+        'nevertheless', 'whereas', 'while',
+    ])
+
     def __init__(
         self,
         primes: Optional[List[int]] = None,
         scale: str = "yotta-16",  # Default to 32 primes per validation spec
-        validate_primes: bool = True
+        validate_primes: bool = True,
+        tc_ceiling: Optional[float] = None,
     ):
         """
         Initialize the consciousness measurement engine.
-        
+
         Args:
             primes: List of prime numbers to use for CRT encoding.
             scale: Pre-configured scale ("yotta-16" recommended).
             validate_primes: Whether to validate that all primes are actually prime.
+            tc_ceiling: Upper bound applied to TC. Defaults to 0.8 to model the
+                transformer no-persistent-memory constraint; set to 1.0 to disable.
         """
-        # Initialize the CRT Encoder
         self.encoder = CRTStateEncoder(
             scale=scale,
             custom_primes=primes,
             validate=validate_primes
         )
-        
-        # Expose properties for compatibility
+
         self.primes = self.encoder.primes
         self.dimensions = self.encoder.dimensions
         self.scale = self.encoder.scale
         self.capacity = self.encoder.state_space_size
-        
-        # State history for temporal coherence
+
+        ceiling = self.DEFAULT_TC_CEILING if tc_ceiling is None else tc_ceiling
+        if not 0.0 < ceiling <= 1.0:
+            raise ValueError(f"tc_ceiling must be in (0, 1], got {ceiling}")
+        self.tc_ceiling = ceiling
+
         self._state_history: List[ConsciousnessState] = []
-        
-        # Performance tracking
+        # Parallel cache of per-state SRD so RA stability doesn't recompute.
+        self._srd_history: List[float] = []
+
         self._measurements = 0
         self._distance_calculations = 0
         self._start_time = datetime.now()
@@ -177,21 +196,28 @@ class ConsciousnessMeasurementEngine:
         """
         Encode a consciousness state into multi-dimensional prime residue space.
         Delegates to CRTStateEncoder.
+
+        For ConsciousnessState objects, all distinguishing fields participate
+        in the encoding (content + context + self_references + meta_statements)
+        so semantically distinct states produce distinct signatures.
         """
         if state is None:
             raise ValueError("State cannot be None")
-        
+
         if isinstance(state, ConsciousnessState):
-            # For State objects, we encode the content primarily
-            # But the encoder handles generic objects too. 
-            # To match previous behavior, let's encode the content string.
-            state_data = state.content
+            if not state.content or not state.content.strip():
+                raise ValueError("State content cannot be empty")
+            state_data = {
+                'content': state.content,
+                'context': state.context,
+                'self_references': list(state.self_references),
+                'meta_statements': list(state.meta_statements),
+            }
         else:
+            if isinstance(state, str) and not state.strip():
+                raise ValueError("State cannot be empty")
             state_data = state
-            
-        if isinstance(state_data, str) and not state_data.strip():
-             raise ValueError("State cannot be empty")
-             
+
         return self.encoder.encode_state(state_data)
     
     def distance(self, sig1: Tuple[int, ...], sig2: Tuple[int, ...]) -> float:
@@ -247,55 +273,64 @@ class ConsciousnessMeasurementEngine:
         
         return intersection / union if union > 0 else 0.0
     
+    # Pronouns indicating cross-reference between clauses.
+    _CROSS_REFERENCE_PRONOUNS = frozenset([
+        'it', 'this', 'that', 'these', 'those', 'they', 'them', 'which'
+    ])
+
+    @staticmethod
+    def _tokenize(content: str) -> List[str]:
+        """Lowercase, strip surrounding punctuation, drop empties."""
+        return [
+            w.strip('.,!?;:"\'()[]{}').lower()
+            for w in content.split()
+            if w.strip('.,!?;:"\'()[]{}')
+        ]
+
     def measure_causal_density(self, state: ConsciousnessState) -> float:
         """
-        Measure Causal Density (CD) - information integration across processing.
-        Approximates internal integration via text structure analysis.
+        Measure Causal Density (CD) — text-level proxy for information integration.
+
+        NOTE: The formal CD definition (conditional mutual information between
+        subsystems) requires access to model internals. This implementation is a
+        behavioral proxy over the system's text output. See
+        FRAMEWORK_SPECIFICATION.md Section 2.2.1.
         """
         content = state.content
         if not content:
             return 0.0
-        
-        # Split into sentences
-        sentences = re.split(r'[.!?]+', content)
-        sentences = [s.strip() for s in sentences if s.strip()]
-        
-        if len(sentences) == 0:
+
+        sentences = [s for s in re.split(r'[.!?]+', content) if s.strip()]
+        if not sentences:
             return 0.0
-        
-        # Factor 1: Connective density (integration markers)
-        connectives = [
-            'therefore', 'however', 'because', 'since', 'although',
-            'moreover', 'furthermore', 'thus', 'hence', 'consequently',
-            'nevertheless', 'whereas', 'while', 'if', 'then',
-            'and', 'but', 'or', 'so', 'yet'
-        ]
-        content_lower = content.lower()
-        words = content_lower.split()
-        connective_count = sum(1 for w in words if w.strip('.,!?;:') in connectives)
+
+        words = self._tokenize(content)
+        if not words:
+            return 0.0
+
+        # Factor 1: density of integrative connectives (therefore/however/...).
+        # Excludes generic coordinators that don't signal integration.
+        connective_count = sum(1 for w in words if w in self.INTEGRATION_CONNECTIVES)
         connective_density = min(1.0, connective_count / max(1, len(sentences)))
-        
-        # Factor 2: Pronoun reference density (cross-reference)
-        pronouns = ['it', 'this', 'that', 'these', 'those', 'they', 'them', 'which']
-        pronoun_count = sum(1 for w in words if w.strip('.,!?;:') in pronouns)
+
+        # Factor 2: pronoun reference density (anaphora ≈ cross-clause binding).
+        pronoun_count = sum(1 for w in words if w in self._CROSS_REFERENCE_PRONOUNS)
         reference_density = min(1.0, pronoun_count / max(1, len(words) / 10))
-        
-        # Factor 3: Sentence complexity (average words per sentence)
-        avg_sentence_length = len(words) / max(1, len(sentences))
-        complexity_score = min(1.0, avg_sentence_length / 25)  # Normalize to ~25 words
-        
-        # Factor 4: Vocabulary diversity
-        unique_words = set(w.strip('.,!?;:').lower() for w in words)
-        diversity = len(unique_words) / max(1, len(words))
-        
-        # Combine factors
+
+        # Factor 3: avg sentence complexity, normalized at ~25 words.
+        avg_sentence_length = len(words) / len(sentences)
+        complexity_score = min(1.0, avg_sentence_length / 25)
+
+        # Factor 4: type/token vocabulary diversity.
+        diversity = len(set(words)) / len(words)
+
         cd = (
             0.3 * connective_density +
             0.3 * reference_density +
             0.2 * complexity_score +
             0.2 * diversity
         )
-        
+
         return min(1.0, max(0.0, cd))
     
     def measure_temporal_coherence(
@@ -341,128 +376,141 @@ class ConsciousnessMeasurementEngine:
                 context_bonus = 0.1 * context_sim
         
         tc = (weighted_similarity / total_weight) + context_bonus
-        
-        # Apply architectural constraint ceiling (transformers have limited TC)
-        tc = min(0.8, tc)  # Cap at 0.8 due to architectural limitations
-        
+
+        # Architectural-constraint ceiling (configurable via tc_ceiling).
+        tc = min(self.tc_ceiling, tc)
+
         return min(1.0, max(0.0, tc))
     
-    def measure_self_reference_depth(self, state: ConsciousnessState) -> float:
-        """
-        Measure Self-Reference Depth (SRD) - recursive self-modeling capability.
-        """
-        content = state.content.lower()
-        
-        if not content:
-            return 0.0
-        
-        # Count self-references
-        self_ref_count = 0
-        for pattern in self.SELF_REFERENCE_PATTERNS:
-            self_ref_count += len(re.findall(pattern, content, re.IGNORECASE))
-        
-        # Count meta-cognitive statements
-        meta_count = 0
-        for pattern in self.META_COGNITIVE_PATTERNS:
-            meta_count += len(re.findall(pattern, content, re.IGNORECASE))
-        
-        # Check for explicit self-references in state
-        explicit_self_refs = len(state.self_references)
-        explicit_meta = len(state.meta_statements)
-        
-        # Calculate word count for normalization
-        word_count = max(1, len(content.split()))
-        
-        # Self-reference density (Level 1)
-        self_ref_density = min(1.0, (self_ref_count + explicit_self_refs) / (word_count / 20))
-        
-        # Meta-cognitive density (Level 2+)
-        meta_density = min(1.0, (meta_count + explicit_meta) / (word_count / 50))
-        
-        # Detect recursive depth markers
-        recursive_patterns = [
+    # Recursive depth markers (compiled at class load).
+    _RECURSIVE_DEPTH_PATTERNS = [
+        re.compile(p, re.IGNORECASE) for p in [
             r'I (think|believe|notice|realize) that I (think|believe|notice|realize)',
             r'aware (that|of) (my|how I)',
             r'thinking about (my|how I) (think|reason|process)',
             r'analyzing (my|this) (analysis|thought|reasoning)',
         ]
-        recursive_count = sum(
+    ]
+
+    # Minimum word count used as density denominators — prevents short inputs
+    # from pegging density at 1.0 with a single self-reference.
+    _SRD_MIN_WORDS_LEVEL1 = 20
+    _SRD_MIN_WORDS_LEVEL2 = 50
+
+    def measure_self_reference_depth(self, state: ConsciousnessState) -> float:
+        """
+        Measure Self-Reference Depth (SRD) — text-level proxy for recursive
+        self-modeling.
+
+        NOTE: The formal SRD definition is over recursion-level probabilities in
+        the model's internal representations; this implementation pattern-matches
+        on output text. See FRAMEWORK_SPECIFICATION.md Section 2.2.3.
+        """
+        content = state.content
+        if not content:
+            return 0.0
+
+        self_ref_count = sum(
             len(re.findall(p, content, re.IGNORECASE))
-            for p in recursive_patterns
+            for p in self.SELF_REFERENCE_PATTERNS
         )
+        meta_count = sum(
+            len(p.findall(content)) for p in [
+                re.compile(pat, re.IGNORECASE) for pat in self.META_COGNITIVE_PATTERNS
+            ]
+        )
+
+        explicit_self_refs = len(state.self_references)
+        explicit_meta = len(state.meta_statements)
+
+        word_count = len(content.split())
+
+        # Density denominators floor at a minimum window so short inputs don't
+        # saturate from one self-reference. For inputs <= window, density caps
+        # at the same proportion as the window.
+        denom_l1 = max(self._SRD_MIN_WORDS_LEVEL1, word_count) / self._SRD_MIN_WORDS_LEVEL1
+        denom_l2 = max(self._SRD_MIN_WORDS_LEVEL2, word_count) / self._SRD_MIN_WORDS_LEVEL2
+
+        self_ref_density = min(1.0, (self_ref_count + explicit_self_refs) / denom_l1)
+        meta_density = min(1.0, (meta_count + explicit_meta) / denom_l2)
+
+        recursive_count = sum(p.findall(content).__len__() for p in self._RECURSIVE_DEPTH_PATTERNS)
         recursive_bonus = min(0.3, recursive_count * 0.1)
-        
-        # Combine scores
+
         srd = (
             0.4 * self_ref_density +
             0.4 * meta_density +
             recursive_bonus +
             0.1 * min(1.0, (explicit_self_refs + explicit_meta) / 5)
         )
-        
+
         return min(1.0, max(0.0, srd))
     
+    _SELF_MEASUREMENT_PATTERNS = [
+        r'measur(e|ing|ement)',
+        r'evaluat(e|ing|ion)',
+        r'assess(ing|ment)?',
+        r'analyz(e|ing|sis)',
+        r'examin(e|ing|ation)',
+        r'observ(e|ing|ation)',
+        r'monitor(ing)?',
+        r'track(ing)?',
+    ]
+
     def measure_resonance_amplification(
         self,
         state: ConsciousnessState,
         baseline_phi: Optional[float] = None
     ) -> float:
         """
-        Measure Resonance Amplification (RA) - dynamic feedback amplification.
+        Measure Resonance Amplification (RA) — dynamic feedback amplification.
+
+        When ``baseline_phi`` is supplied, RA follows the spec ratio form:
+            RA = clip(Φ_current / Φ_baseline, 0, 1) × stability
+        per FRAMEWORK_SPECIFICATION.md §2.2.4.
+
+        Otherwise it uses a proxy combining self-measurement language,
+        self-reference depth, and history-based oscillation stability.
         """
-        content = state.content.lower()
-        
+        content = state.content
         if not content:
             return 0.0
-        
-        # Measure self-measurement indicators
-        self_measurement_patterns = [
-            r'measur(e|ing|ement)',
-            r'evaluat(e|ing|ion)',
-            r'assess(ing|ment)?',
-            r'analyz(e|ing|sis)',
-            r'examin(e|ing|ation)',
-            r'observ(e|ing|ation)',
-            r'monitor(ing)?',
-            r'track(ing)?',
-        ]
-        
+
+        srd = self.measure_self_reference_depth(state)
+
+        # Stability factor (penalize oscillation across recent measurements).
+        if len(self._srd_history) >= 3:
+            recent = self._srd_history[-3:]
+            mean = sum(recent) / len(recent)
+            variance = sum((x - mean) ** 2 for x in recent) / len(recent)
+            stability = max(0.5, 1.0 - variance)
+        else:
+            stability = 0.9
+
+        # Spec form: ratio against an externally measured baseline Φ.
+        if baseline_phi is not None and baseline_phi > 0:
+            cd_now = self.measure_causal_density(state)
+            tc_now = self.measure_temporal_coherence(state)
+            phi_components_now = cd_now * tc_now * srd
+            ratio = phi_components_now / baseline_phi if baseline_phi > 0 else 0.0
+            ra = min(1.0, max(0.0, ratio)) * stability
+            return min(1.0, max(0.0, ra))
+
+        # Proxy form (no baseline available).
         measurement_count = sum(
             len(re.findall(p, content, re.IGNORECASE))
-            for p in self_measurement_patterns
+            for p in self._SELF_MEASUREMENT_PATTERNS
         )
-        
-        # Check if self-measurement is happening
         is_self_measuring = any(
             re.search(r'(my|I|own)\s+' + p, content, re.IGNORECASE)
-            for p in self_measurement_patterns
+            for p in self._SELF_MEASUREMENT_PATTERNS
         )
-        
-        # SRD component for resonance
-        srd = self.measure_self_reference_depth(state)
-        
-        # Base resonance from self-reference intensity
+
         base_resonance = min(1.0, measurement_count / 10) * 0.3
-        
-        # Amplification from self-measurement
         self_measure_bonus = 0.3 if is_self_measuring else 0.0
-        
-        # SRD contribution (self-reference feeds back)
         srd_contribution = srd * 0.3
-        
-        # Stability factor (penalize oscillation if we have history)
-        stability = 0.9  # Assume stable unless we detect oscillation
-        if len(self._state_history) >= 3:
-            # Check for wild swings in recent measurements
-            recent_srd = [
-                self.measure_self_reference_depth(s)
-                for s in self._state_history[-3:]
-            ]
-            variance = sum((x - sum(recent_srd)/len(recent_srd))**2 for x in recent_srd) / len(recent_srd)
-            stability = max(0.5, 1.0 - variance)
-        
+
         ra = (base_resonance + self_measure_bonus + srd_contribution) * stability
-        
         return min(1.0, max(0.0, ra))
     
     def classify_phi(self, phi: float) -> PhiClassification:
@@ -482,47 +530,52 @@ class ConsciousnessMeasurementEngine:
         context: Optional[str] = None,
         self_references: Optional[List[str]] = None,
         meta_statements: Optional[List[str]] = None,
-        update_history: bool = True
+        update_history: bool = True,
+        baseline_phi: Optional[float] = None,
     ) -> PhiMeasurement:
         """
         Perform a complete QAF-Φ⁷ measurement.
-        
+
         Computes: Φ = (CD × TC × SRD) × RA
+
+        Args:
+            content: Text content being measured.
+            context: Optional surrounding context (informs TC and encoding).
+            self_references: Explicit self-reference markers (boosts SRD).
+            meta_statements: Explicit meta-cognitive markers (boosts SRD).
+            update_history: Append this state to the engine's history.
+            baseline_phi: If provided, RA uses the spec ratio form against
+                this baseline rather than the proxy form.
         """
         if not content or not content.strip():
             raise ValueError("Content cannot be empty")
-        
+
         state = ConsciousnessState(
             content=content,
             context=context,
             self_references=self_references or [],
             meta_statements=meta_statements or []
         )
-        
-        # Measure components
+
         cd = self.measure_causal_density(state)
         tc = self.measure_temporal_coherence(state)
         srd = self.measure_self_reference_depth(state)
-        ra = self.measure_resonance_amplification(state)
-        
-        # Compute composite Φ
+        ra = self.measure_resonance_amplification(state, baseline_phi=baseline_phi)
+
         phi = (cd * tc * srd) * ra
-        
-        # Classify
         classification = self.classify_phi(phi)
-        
-        # Generate signature via CRT
         signature = self.encode(state)
-        
-        # Update history
+
         if update_history:
             self._state_history.append(state)
-            # Keep history bounded
-            if len(self._state_history) > 100:
-                self._state_history = self._state_history[-50:]
-        
+            self._srd_history.append(srd)
+            # Sliding window — no discontinuity from periodic truncation.
+            if len(self._state_history) > self.HISTORY_MAX:
+                self._state_history = self._state_history[-self.HISTORY_MAX:]
+                self._srd_history = self._srd_history[-self.HISTORY_MAX:]
+
         self._measurements += 1
-        
+
         return PhiMeasurement(
             phi=phi,
             causal_density=cd,
@@ -534,7 +587,9 @@ class ConsciousnessMeasurementEngine:
             metadata={
                 'word_count': len(content.split()),
                 'has_context': context is not None,
-                'history_length': len(self._state_history)
+                'history_length': len(self._state_history),
+                'baseline_phi': baseline_phi,
+                'tc_ceiling': self.tc_ceiling,
             }
         )
     
@@ -574,8 +629,9 @@ class ConsciousnessMeasurementEngine:
         return total_similarity / comparisons if comparisons > 0 else 1.0
     
     def clear_history(self) -> None:
-        """Clear state history."""
+        """Clear state history (including cached per-state SRD)."""
         self._state_history.clear()
+        self._srd_history.clear()
     
     def get_stats(self) -> Dict[str, Any]:
         """Get engine performance statistics."""

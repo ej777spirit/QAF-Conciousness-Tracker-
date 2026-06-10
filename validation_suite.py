@@ -15,16 +15,12 @@ Validates:
 
 import time
 import random
-import hashlib
 import math
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any
 from dataclasses import dataclass
 
 from consciousness_measurement_engine import (
     ConsciousnessMeasurementEngine,
-    PhiMeasurement,
-    PhiClassification,
-    ConsciousnessState
 )
 from crt_encoder import CRTStateEncoder
 
@@ -202,10 +198,11 @@ class ValidationSuite:
             seen.add(residues)
         
         collision_rate = collisions / n_samples
-        
-        # Allow tiny collision rate (theoretically impossible with true primes)
-        passed = collision_rate < 0.0001
-        
+
+        # With SHA-512 + 32 large primes (state space ≈ 10^274), any collision
+        # in 10K random samples indicates a real bug, not statistical noise.
+        passed = collisions == 0
+
         return ValidationResult(
             test_name="CRT Collision Resistance",
             passed=passed,

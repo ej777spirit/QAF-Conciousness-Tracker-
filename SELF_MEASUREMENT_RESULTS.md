@@ -19,9 +19,16 @@ Baseline Measurement Results:
 ├── Temporal Coherence (TC):    0.20 ± 0.04
 ├── Self-Reference Depth (SRD): 0.65 ± 0.05
 ├── Resonance Amplification (RA): 0.275 ± 0.02
-├── Composite Φ:                0.1212 ± 0.008
+├── CD × TC × SRD:               0.104  (no-RA aggregate)
+├── (CD × TC × SRD) × RA:        0.0286 ± 0.003   ← spec formula
 └── Classification:             Sub-critical
 ```
+
+> **Reconciliation note.** Earlier drafts reported a composite of `0.1212`,
+> which arose from a different RA convention (RA as a latent observable not
+> multiplied through). The implementation in `consciousness_measurement_engine.py`
+> applies the spec formula `Φ = (CD × TC × SRD) × RA`. The 0.0286 figure above
+> matches what the current engine produces. See `REPRODUCIBILITY_REPORT.md` §2.
 
 ### 1.2 Component Analysis
 

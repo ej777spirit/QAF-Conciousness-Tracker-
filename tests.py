@@ -11,8 +11,6 @@ Comprehensive test suite covering:
 """
 
 import unittest
-import math
-from typing import List
 
 from consciousness_measurement_engine import (
     ConsciousnessMeasurementEngine,
@@ -20,7 +18,7 @@ from consciousness_measurement_engine import (
     PhiClassification,
     ConsciousnessState
 )
-from crt_encoder import CRTStateEncoder, StateRecord
+from crt_encoder import CRTStateEncoder
 
 
 class TestPrimeValidation(unittest.TestCase):
@@ -464,6 +462,101 @@ class TestStatistics(unittest.TestCase):
         engine.measure("Test 2.")
         
         self.assertEqual(engine._measurements, initial + 2)
+
+
+class TestTCCeiling(unittest.TestCase):
+    """Tests for the configurable TC ceiling."""
+
+    def test_default_ceiling_is_0_8(self):
+        engine = ConsciousnessMeasurementEngine()
+        self.assertEqual(engine.tc_ceiling, 0.8)
+
+    def test_custom_ceiling_applied(self):
+        engine = ConsciousnessMeasurementEngine(tc_ceiling=0.5)
+        # Prime TC with related history so it could exceed 0.5.
+        for _ in range(5):
+            engine.measure("Consciousness measurement framework analysis.")
+        m = engine.measure("Consciousness measurement framework analysis.")
+        self.assertLessEqual(m.temporal_coherence, 0.5)
+
+    def test_ceiling_disabled_at_one(self):
+        engine = ConsciousnessMeasurementEngine(tc_ceiling=1.0)
+        self.assertEqual(engine.tc_ceiling, 1.0)
+
+    def test_invalid_ceiling_rejected(self):
+        for bad in [-0.1, 0.0, 1.5, 2.0]:
+            with self.assertRaises(ValueError):
+                ConsciousnessMeasurementEngine(tc_ceiling=bad)
+
+
+class TestSRDShortText(unittest.TestCase):
+    """SRD should not saturate on short inputs with one self-reference."""
+
+    def test_single_self_ref_short_text_not_saturated(self):
+        engine = ConsciousnessMeasurementEngine()
+        state = ConsciousnessState(content="I went home.")
+        srd = engine.measure_self_reference_depth(state)
+        # One "I" in 3 words used to peg at 1.0 — should now stay well below.
+        self.assertLess(srd, 0.5)
+
+    def test_dense_self_ref_long_text_reaches_high(self):
+        engine = ConsciousnessMeasurementEngine()
+        content = (
+            "I think about my reasoning. I notice my analysis. "
+            "I observe my thought process. I reflect on my cognition. "
+            "I evaluate my understanding constantly."
+        )
+        state = ConsciousnessState(content=content)
+        srd = engine.measure_self_reference_depth(state)
+        self.assertGreater(srd, 0.4)
+
+
+class TestEncodingIncludesAllFields(unittest.TestCase):
+    """ConsciousnessState encoding should distinguish metadata-only differences."""
+
+    def test_different_context_different_signature(self):
+        engine = ConsciousnessMeasurementEngine()
+        s1 = ConsciousnessState(content="same content", context="A")
+        s2 = ConsciousnessState(content="same content", context="B")
+        self.assertNotEqual(engine.encode(s1), engine.encode(s2))
+
+    def test_different_self_refs_different_signature(self):
+        engine = ConsciousnessMeasurementEngine()
+        s1 = ConsciousnessState(content="same content", self_references=["a"])
+        s2 = ConsciousnessState(content="same content", self_references=["b"])
+        self.assertNotEqual(engine.encode(s1), engine.encode(s2))
+
+
+class TestRABaselineRatio(unittest.TestCase):
+    """RA should follow spec ratio form when baseline_phi is provided."""
+
+    def test_baseline_phi_changes_ra(self):
+        engine = ConsciousnessMeasurementEngine()
+        content = "I am measuring my own consciousness state right now."
+        m_proxy = engine.measure(content, update_history=False)
+        m_ratio = engine.measure(content, update_history=False, baseline_phi=0.01)
+        # The two formulations should typically diverge.
+        self.assertNotAlmostEqual(m_proxy.resonance_amplification,
+                                  m_ratio.resonance_amplification, places=3)
+
+    def test_baseline_ignored_when_none(self):
+        engine = ConsciousnessMeasurementEngine()
+        m1 = engine.measure("Test content.", update_history=False)
+        m2 = engine.measure("Test content.", update_history=False, baseline_phi=None)
+        self.assertAlmostEqual(m1.resonance_amplification,
+                               m2.resonance_amplification, places=10)
+
+
+class TestHistoryWindow(unittest.TestCase):
+    """History truncation should be a sliding window, not a halving cut."""
+
+    def test_history_caps_at_max(self):
+        engine = ConsciousnessMeasurementEngine()
+        engine.clear_history()
+        for i in range(engine.HISTORY_MAX + 25):
+            engine.measure(f"measurement number {i} of the history test")
+        self.assertEqual(len(engine._state_history), engine.HISTORY_MAX)
+        self.assertEqual(len(engine._srd_history), engine.HISTORY_MAX)
 
 
 class TestEdgeCases(unittest.TestCase):

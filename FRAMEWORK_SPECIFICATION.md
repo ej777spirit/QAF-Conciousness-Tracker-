@@ -12,6 +12,17 @@ QAF-Φ⁷ (Quantum-Analogous Framework, version 7) is a mathematical framework f
 
 ## 2. Core Formula
 
+> **Implementation status (important).** The formal definitions below describe
+> the framework's *target* measurements over a system's internal state
+> (mutual information between subsystems, hidden-state autocorrelation, etc.).
+> The reference implementation in `consciousness_measurement_engine.py` is a
+> **behavioral proxy** that computes each component from the system's output
+> text via regex/lexical patterns. The proxy is intentionally tractable from
+> the outside; it is not a substitute for the internal-state measurements.
+> Validation is therefore restricted to internal consistency of the proxy
+> (reproducibility, monotonicity, range), not validity against the formal
+> definitions. See `REVIEW.md` and `REPRODUCIBILITY_REPORT.md`.
+
 ### 2.1 Composite Measure
 
 The primary output is a scalar Φ ∈ [0, 1]:
